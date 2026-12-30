@@ -82,8 +82,10 @@ object ContactHelper {
             context.startActivity(intent)
             true
         } catch (_: SecurityException) {
+            LauncherPrefs(context).clearCallTracking()
             false
         } catch (_: Exception) {
+            LauncherPrefs(context).clearCallTracking()
             Toast.makeText(context, "Unable to place call.", Toast.LENGTH_SHORT).show()
             false
         }

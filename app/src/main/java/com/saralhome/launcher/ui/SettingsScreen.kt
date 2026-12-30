@@ -68,8 +68,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.saralhome.launcher.R
 import com.saralhome.launcher.data.BuiltInIcon
+import com.saralhome.launcher.data.EmergencyConfig
 import com.saralhome.launcher.data.FastDialContact
 import com.saralhome.launcher.data.LauncherPrefs
+import com.saralhome.launcher.data.MAX_FAST_DIALS_LIMIT
+import com.saralhome.launcher.data.MIN_FAST_DIALS
 import com.saralhome.launcher.data.TileColorPreset
 import com.saralhome.launcher.data.TileSlot
 import com.saralhome.launcher.data.TileType
@@ -93,6 +96,8 @@ import java.util.UUID
 fun SettingsScreen(
     bottomSlots: List<TileSlot>,
     fastDials: List<FastDialContact>,
+    emergency: EmergencyConfig,
+    maxFastDials: Int,
     hasCallPermission: Boolean,
     hasPhoneStatePermission: Boolean,
     hasOverlayPermission: Boolean,
@@ -102,6 +107,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onUpdateBottomSlot: (TileSlot) -> Unit,
     onUpdateFastDials: (List<FastDialContact>) -> Unit,
+    onUpdateEmergency: (EmergencyConfig) -> Unit,
+    onChangeMaxFastDials: (Int) -> Unit,
     onToggleAutoReturnAfterCall: (Boolean) -> Unit,
     onToggleVoiceGuide: (Boolean) -> Unit,
     onRequestCallAndPhonePermissions: () -> Unit,
@@ -129,10 +136,10 @@ fun SettingsScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             val uri = result.data?.data ?: return@rememberLauncherForActivityResult
             val picked = ContactHelper.readPickedContact(context, uri) ?: return@rememberLauncherForActivityResult
-            if (fastDials.size >= LauncherPrefs.MAX_FAST_DIALS) {
+            if (fastDials.size >= maxFastDials) {
                 Toast.makeText(
                     context,
-                    "Maximum ${LauncherPrefs.MAX_FAST_DIALS} contacts in Fast Dials.",
+                    "Maximum $maxFastDials contacts in Fast Dials.",
                     Toast.LENGTH_SHORT
                 ).show()
                 return@rememberLauncherForActivityResult
@@ -254,7 +261,7 @@ fun SettingsScreen(
 
             // Section 1: Fast Dials Contacts (Main Home Screen Card)
             SettingsSection(
-                title = "Fast Dials Contacts (${fastDials.size}/${LauncherPrefs.MAX_FAST_DIALS})",
+                title = "Fast Dials Contacts (${fastDials.size}/$maxFastDials)",
                 subtitle = "Big one-tap direct-call buttons shown at the center of the home screen."
             ) {
                 if (fastDials.isEmpty()) {
@@ -296,7 +303,63 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                val canAddMore = fastDials.size < LauncherPrefs.MAX_FAST_DIALS
+                // Increase or decrease how many contacts can be pinned to Fast Dials
+                val canDecreaseLimit = maxFastDials > maxOf(MIN_FAST_DIALS, fastDials.size)
+                val canIncreaseLimit = maxFastDials < MAX_FAST_DIALS_LIMIT
+                Surface(
+                    color = SurfaceElevated,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Maximum Fast Dial contacts",
+                                color = TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Currently $maxFastDials (allowed $MIN_FAST_DIALS–$MAX_FAST_DIALS_LIMIT). Cannot be set below the number of saved contacts.",
+                                color = TextMuted,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SmallStepButton(
+                                text = "−",
+                                enabled = canDecreaseLimit,
+                                onClick = { onChangeMaxFastDials(maxFastDials - 1) }
+                            )
+                            Text(
+                                text = maxFastDials.toString(),
+                                color = TextPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            SmallStepButton(
+                                text = "+",
+                                enabled = canIncreaseLimit,
+                                onClick = { onChangeMaxFastDials(maxFastDials + 1) }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                val canAddMore = fastDials.size < maxFastDials
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -335,6 +398,17 @@ fun SettingsScreen(
                         Text("Type Manually", color = TextPrimary, fontSize = 13.sp)
                     }
                 }
+            }
+
+            // Section 1b: Emergency Services shortcut (small colored button on Home)
+            SettingsSection(
+                title = "Emergency Services",
+                subtitle = "Small button at the top-right of the Home screen. Program it to 112, 100, 108, 101 or any custom number, and pick its color."
+            ) {
+                EmergencySettingsEditor(
+                    emergency = emergency,
+                    onSave = onUpdateEmergency
+                )
             }
 
             // Section 2: Direct Call & Auto-Return after Call
@@ -1439,6 +1513,184 @@ private fun ChangePinDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SmallStepButton(
+    text: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = if (enabled) AccentGreen else SurfaceDark,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, BorderSubtle),
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = text,
+                color = if (enabled) Color.Black else TextMuted,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmergencySettingsEditor(
+    emergency: EmergencyConfig,
+    onSave: (EmergencyConfig) -> Unit
+) {
+    val context = LocalContext.current
+    var label by remember(emergency) { mutableStateOf(emergency.label) }
+    var phoneNumber by remember(emergency) { mutableStateOf(emergency.phoneNumber) }
+    var colorPreset by remember(emergency) { mutableStateOf(emergency.colorPreset) }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = TextPrimary,
+        unfocusedTextColor = TextPrimary,
+        focusedBorderColor = AccentGreen,
+        unfocusedBorderColor = BorderSubtle,
+        focusedLabelColor = AccentGreen,
+        unfocusedLabelColor = TextMuted
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = "Quick number presets",
+            color = TextSecondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                "112" to "All-in-one",
+                "100" to "Police",
+                "108" to "Ambulance",
+                "101" to "Fire"
+            ).forEach { (number, service) ->
+                val selected = phoneNumber.trim() == number
+                Surface(
+                    color = if (selected) AccentRed else SurfaceElevated,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, if (selected) AccentRed else BorderSubtle),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "$number $service${if (selected) ", selected" else ""}"
+                        }
+                        .clickable(
+                            role = Role.RadioButton,
+                            onClickLabel = "Use $number $service"
+                        ) { phoneNumber = number }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = number,
+                            color = if (selected) Color.White else TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = service,
+                            color = if (selected) Color.White.copy(alpha = 0.9f) else TextMuted,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = label,
+            onValueChange = { label = it },
+            label = { Text("Button Label") },
+            singleLine = true,
+            colors = fieldColors,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        OutlinedTextField(
+            value = phoneNumber,
+            onValueChange = { phoneNumber = it },
+            label = { Text("Emergency Phone Number") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            colors = fieldColors,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Text(
+            text = "Button Color",
+            color = TextSecondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            TileColorPreset.entries.forEach { preset ->
+                val selected = colorPreset == preset
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(preset.background))
+                        .border(
+                            width = if (selected) 3.dp else 1.dp,
+                            color = if (selected) Color.White else Color(preset.border),
+                            shape = CircleShape
+                        )
+                        .semantics { contentDescription = "${preset.displayName} color" }
+                        .clickable(
+                            role = Role.RadioButton,
+                            onClickLabel = "Use ${preset.displayName} color"
+                        ) { colorPreset = preset }
+                )
+            }
+        }
+
+        Button(
+            onClick = {
+                val cleanNumber = phoneNumber.trim()
+                if (cleanNumber.isEmpty()) {
+                    Toast.makeText(context, "Enter an emergency phone number.", Toast.LENGTH_SHORT).show()
+                    return@Button
+                }
+                onSave(
+                    EmergencyConfig(
+                        label = label.trim().ifEmpty { "SOS" },
+                        phoneNumber = cleanNumber,
+                        colorPreset = colorPreset
+                    )
+                )
+                Toast.makeText(context, "Emergency button saved.", Toast.LENGTH_SHORT).show()
+            },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = AccentRed,
+                contentColor = Color.White
+            ),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Save Emergency Button", fontWeight = FontWeight.Bold)
         }
     }
 }

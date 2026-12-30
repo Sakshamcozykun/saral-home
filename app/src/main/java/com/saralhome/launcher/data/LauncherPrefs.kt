@@ -33,7 +33,9 @@ class LauncherPrefs(context: Context) {
             fastDials = loadFastDials(),
             setupTipShown = prefs.getBoolean(KEY_SETUP_TIP_SHOWN, false),
             autoReturnAfterCall = prefs.getBoolean(KEY_AUTO_RETURN_AFTER_CALL, true),
-            voiceGuideEnabled = isVoiceGuideEnabled()
+            voiceGuideEnabled = isVoiceGuideEnabled(),
+            emergency = loadEmergency(),
+            maxFastDials = maxFastDials()
         )
     }
 
@@ -58,7 +60,7 @@ class LauncherPrefs(context: Context) {
 
     fun saveFastDials(contacts: List<FastDialContact>) {
         val array = JSONArray()
-        contacts.take(MAX_FAST_DIALS).forEach { contact ->
+        contacts.take(maxFastDials()).forEach { contact ->
             val obj = JSONObject().apply {
                 put("id", contact.id)
                 put("name", contact.name)
@@ -88,33 +90,74 @@ class LauncherPrefs(context: Context) {
         prefs.edit().putBoolean(KEY_VOICE_GUIDE_ENABLED, enabled).apply()
     }
 
+    /**
+     * Called right before Saral Home launches ACTION_CALL. The short pending window lets the
+     * call-state receiver confirm that the upcoming OFFHOOK belongs to this call.
+     */
     fun markCallStartedFromSaral() {
         prefs.edit()
-            .putLong(KEY_RETURN_DEADLINE_MS, System.currentTimeMillis() + RETURN_WINDOW_MS)
+            .putBoolean(KEY_SARAL_CALL_PENDING, true)
+            .putBoolean(KEY_SARAL_CALL_ACTIVE, false)
+            .putLong(KEY_CALL_PENDING_DEADLINE_MS, System.currentTimeMillis() + PENDING_CALL_WINDOW_MS)
             .apply()
     }
 
-    fun shouldReturnOnIdle(): Boolean {
-        val deadline = prefs.getLong(KEY_RETURN_DEADLINE_MS, 0L)
-        return deadline > System.currentTimeMillis()
+    fun hasPendingSaralCall(): Boolean {
+        if (!prefs.getBoolean(KEY_SARAL_CALL_PENDING, false)) return false
+        return prefs.getLong(KEY_CALL_PENDING_DEADLINE_MS, 0L) > System.currentTimeMillis()
     }
 
-    fun setCallActive(active: Boolean) {
-        prefs.edit().putBoolean(KEY_CALL_ACTIVE, active).apply()
+    fun markSaralCallActive() {
+        prefs.edit()
+            .putBoolean(KEY_SARAL_CALL_PENDING, false)
+            .putBoolean(KEY_SARAL_CALL_ACTIVE, true)
+            .putLong(KEY_CALL_PENDING_DEADLINE_MS, 0L)
+            .apply()
     }
 
-    fun wasCallActive(): Boolean = prefs.getBoolean(KEY_CALL_ACTIVE, false)
-
-    fun setLastCallState(state: String) {
-        prefs.edit().putString(KEY_LAST_CALL_STATE, state).apply()
-    }
-
-    fun getLastCallState(): String = prefs.getString(KEY_LAST_CALL_STATE, "").orEmpty()
+    fun wasSaralCallActive(): Boolean = prefs.getBoolean(KEY_SARAL_CALL_ACTIVE, false)
 
     fun clearCallTracking() {
         prefs.edit()
-            .putBoolean(KEY_CALL_ACTIVE, false)
-            .putLong(KEY_RETURN_DEADLINE_MS, 0L)
+            .putBoolean(KEY_SARAL_CALL_PENDING, false)
+            .putBoolean(KEY_SARAL_CALL_ACTIVE, false)
+            .putLong(KEY_CALL_PENDING_DEADLINE_MS, 0L)
+            .apply()
+    }
+
+    fun loadEmergency(): EmergencyConfig {
+        val raw = prefs.getString(KEY_EMERGENCY, null)
+        if (raw.isNullOrBlank()) return EmergencyConfig()
+        return try {
+            val obj = JSONObject(raw)
+            val color = TileColorPreset.entries.firstOrNull {
+                it.name == obj.optString("colorPreset")
+            } ?: TileColorPreset.RED
+            EmergencyConfig(
+                label = obj.optString("label", "SOS").ifBlank { "SOS" },
+                phoneNumber = obj.optString("phoneNumber", "112").ifBlank { "112" },
+                colorPreset = color
+            )
+        } catch (_: Exception) {
+            EmergencyConfig()
+        }
+    }
+
+    fun saveEmergency(config: EmergencyConfig) {
+        val obj = JSONObject().apply {
+            put("label", config.label.ifBlank { "SOS" })
+            put("phoneNumber", config.phoneNumber.ifBlank { "112" })
+            put("colorPreset", config.colorPreset.name)
+        }
+        prefs.edit().putString(KEY_EMERGENCY, obj.toString()).apply()
+    }
+
+    fun maxFastDials(): Int = prefs.getInt(KEY_MAX_FAST_DIALS, DEFAULT_MAX_FAST_DIALS)
+        .coerceIn(MIN_FAST_DIALS, MAX_FAST_DIALS_LIMIT)
+
+    fun setMaxFastDials(count: Int) {
+        prefs.edit()
+            .putInt(KEY_MAX_FAST_DIALS, count.coerceIn(MIN_FAST_DIALS, MAX_FAST_DIALS_LIMIT))
             .apply()
     }
 
@@ -255,8 +298,13 @@ class LauncherPrefs(context: Context) {
         private const val KEY_LAST_CALL_STATE = "last_call_state"
         private const val KEY_RETURN_DEADLINE_MS = "return_deadline_ms"
         private const val RETURN_WINDOW_MS = 3L * 60L * 60L * 1000L // 3 hours safety window
+        private const val KEY_EMERGENCY = "emergency_config_v1"
+        private const val KEY_MAX_FAST_DIALS = "max_fast_dials"
+        private const val KEY_SARAL_CALL_PENDING = "saral_call_pending"
+        private const val KEY_SARAL_CALL_ACTIVE = "saral_call_active"
+        private const val KEY_CALL_PENDING_DEADLINE_MS = "call_pending_deadline_ms"
+        private const val PENDING_CALL_WINDOW_MS = 60_000L // time allowed for OFFHOOK after ACTION_CALL
         const val DEFAULT_PIN = "1234"
         const val BOTTOM_SLOT_COUNT = 2
-        const val MAX_FAST_DIALS = 5
     }
 }

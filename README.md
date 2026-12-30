@@ -6,9 +6,10 @@ A lightweight, **100% offline, ad-free** Android launcher built in **Kotlin** wi
 
 - **Single, non-scrollable home screen**: No swipe gestures, no automatic app drawer, and long-press actions disabled so nothing moves accidentally.
 - **High-contrast, zero-clutter UI**: Solid dark background, oversized clock & date, extra-large battery percentage readout with charging indicator, and huge solid colored buttons.
-- **Big full-width Fast Dials card** (up to 5 pinned family contacts): large photos/initials, huge bold names, and one-tap **direct calling** (never opens the dialer keypad!).
+- **Big full-width Fast Dials card** (default 5 pinned family contacts, adjustable from 1 to 8 in Settings): large photos/initials, huge bold names, and one-tap **direct calling** (never opens the dialer keypad!).
+- **Emergency Services shortcut**: small red button at the top-right of the Home screen, programmable to **112** (all-in-one), **100** (police), **108** (ambulance), **101** (fire) or any custom number, with an editable label and button color.
 - **2 huge bottom buttons** (default: **WhatsApp** + **Phone**, camera removed — both customizable to any app or single speed-dial contact).
-- **Auto-return to Home after a call ends**: Automatically brings Saral Home back to the front as soon as a call hangs up so elderly users never have to press Back.
+- **Auto-return to Home after a call ends**: Automatically brings Saral Home back to the front as soon as a call **started from Saral Home** hangs up so elderly users never have to press Back. Missed, rejected, failed or unrelated calls never hijack the screen.
 - **4-digit PIN-protected Family Settings**: Default PIN is `1234` (salted SHA-256 hash stored locally). Change it inside Settings.
   - Edit any of the 4 buttons
   - Pick contacts straight from the phone's Contact Picker (photos are copied locally for offline speed)

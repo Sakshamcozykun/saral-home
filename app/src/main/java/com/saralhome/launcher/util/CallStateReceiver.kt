@@ -10,8 +10,13 @@ import com.saralhome.launcher.MainActivity
 import com.saralhome.launcher.data.LauncherPrefs
 
 /**
- * Detects when a phone call ends (OFFHOOK/RINGING -> IDLE) and automatically
- * brings Saral Home back to the front so elderly users never have to press Back.
+ * Detects when a phone call ends (OFFHOOK -> IDLE) and automatically brings Saral Home
+ * back to the front so elderly users never have to press Back.
+ *
+ * Only calls started from Saral Home are tracked: OFFHOOK marks the call active solely
+ * while a short-lived "pending" window (set by ACTION_CALL) is open, and IDLE returns
+ * Home only when such a call was actually active. Missed, rejected, failed or unrelated
+ * calls therefore never hijack the screen.
  */
 class CallStateReceiver : BroadcastReceiver() {
 
@@ -25,22 +30,15 @@ class CallStateReceiver : BroadcastReceiver() {
             return
         }
 
-        val wasActive = prefs.wasCallActive()
-        val lastState = prefs.getLastCallState()
-
         when (stateStr) {
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
-                prefs.setLastCallState(stateStr)
-                prefs.setCallActive(true)
-            }
-            TelephonyManager.EXTRA_STATE_RINGING -> {
-                prefs.setLastCallState(stateStr)
+                // Confirm the call only if Saral Home placed it within the pending window.
+                if (prefs.hasPendingSaralCall()) {
+                    prefs.markSaralCallActive()
+                }
             }
             TelephonyManager.EXTRA_STATE_IDLE -> {
-                prefs.setLastCallState(stateStr)
-                val shouldReturn = wasActive ||
-                    lastState == TelephonyManager.EXTRA_STATE_OFFHOOK ||
-                    prefs.shouldReturnOnIdle()
+                val shouldReturn = prefs.wasSaralCallActive()
                 prefs.clearCallTracking()
 
                 if (shouldReturn) {

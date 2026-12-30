@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saralhome.launcher.R
 import com.saralhome.launcher.data.BuiltInIcon
+import com.saralhome.launcher.data.EmergencyConfig
 import com.saralhome.launcher.data.FastDialContact
 import com.saralhome.launcher.data.TileSlot
 import com.saralhome.launcher.data.TileType
@@ -73,6 +74,8 @@ import com.saralhome.launcher.util.rememberClockInfo
 fun HomeScreen(
     bottomSlots: List<TileSlot>,
     fastDials: List<FastDialContact>,
+    emergency: EmergencyConfig,
+    maxFastDials: Int,
     voiceGuideEnabled: Boolean,
     isDefaultLauncher: Boolean,
     onSettingsClick: () -> Unit,
@@ -88,7 +91,7 @@ fun HomeScreen(
 
     // Read the Home screen aloud once whenever Voice Guide is active
     LaunchedEffect(Unit) {
-        VoiceGuide.speak(context, buildHomeAnnouncement(clock, battery, fastDials))
+        VoiceGuide.speak(context, buildHomeAnnouncement(clock, battery, fastDials.take(maxFastDials), emergency))
     }
 
     Column(
@@ -99,7 +102,7 @@ fun HomeScreen(
             .navigationBarsPadding()
             .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
-        // Top bar: subtle Settings button (left, PIN-protected) + one-tap Voice Guide toggle (right)
+        // Top bar: subtle Settings button (left, PIN-protected) + Voice Guide toggle + Emergency shortcut (right)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -137,39 +140,85 @@ fun HomeScreen(
                 }
             }
 
-            Surface(
-                color = if (voiceGuideEnabled) AccentGreen.copy(alpha = 0.2f) else SurfaceDark,
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, if (voiceGuideEnabled) AccentGreen else BorderSubtle),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = if (voiceGuideEnabled) {
-                            "Turn voice guide off"
-                        } else {
-                            "Turn voice guide on"
-                        },
-                        onClick = { onToggleVoiceGuide(!voiceGuideEnabled) }
-                    )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    color = if (voiceGuideEnabled) AccentGreen.copy(alpha = 0.2f) else SurfaceDark,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, if (voiceGuideEnabled) AccentGreen else BorderSubtle),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = if (voiceGuideEnabled) {
+                                "Turn voice guide off"
+                            } else {
+                                "Turn voice guide on"
+                            },
+                            onClick = { onToggleVoiceGuide(!voiceGuideEnabled) }
+                        )
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_volume),
-                        contentDescription = null,
-                        tint = if (voiceGuideEnabled) AccentGreen else TextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = if (voiceGuideEnabled) "VOICE ON" else "VOICE OFF",
-                        color = if (voiceGuideEnabled) AccentGreen else TextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_volume),
+                            contentDescription = null,
+                            tint = if (voiceGuideEnabled) AccentGreen else TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = if (voiceGuideEnabled) "VOICE ON" else "VOICE OFF",
+                            color = if (voiceGuideEnabled) AccentGreen else TextSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                if (emergency.phoneNumber.isNotBlank()) {
+                    Surface(
+                        color = Color(emergency.colorPreset.background),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, Color(emergency.colorPreset.border)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = "Call emergency number ${emergency.phoneNumber}",
+                                onClick = {
+                                    VoiceGuide.speak(
+                                        context,
+                                        "Calling emergency number ${emergency.phoneNumber}."
+                                    )
+                                    onCallNumber(emergency.phoneNumber)
+                                }
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_phone),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = emergency.label.ifBlank { "SOS" }.uppercase(),
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -238,6 +287,7 @@ fun HomeScreen(
         // HUGE full-width Fast Dials panel (easy one-tap calling)
         FastDialsPanel(
             contacts = fastDials,
+            maxContacts = maxFastDials,
             onCallNumber = onCallNumber,
             modifier = Modifier
                 .fillMaxWidth()
@@ -278,7 +328,8 @@ fun HomeScreen(
 private fun buildHomeAnnouncement(
     clock: ClockInfo,
     battery: BatteryInfo,
-    fastDials: List<FastDialContact>
+    fastDials: List<FastDialContact>,
+    emergency: EmergencyConfig
 ): String {
     val time = listOf(clock.timeText, clock.amPmText, clock.dateText)
         .filter { it.isNotBlank() }
@@ -293,7 +344,12 @@ private fun buildHomeAnnouncement(
         fastDials.size == 1 -> "1 fast dial: ${fastDials.first().name}."
         else -> "${fastDials.size} fast dials: ${fastDials.joinToString(", ") { it.name }}."
     }
-    return "Saral Home. $time. $batteryText $dialsText"
+    val emergencyText = if (emergency.phoneNumber.isBlank()) {
+        ""
+    } else {
+        " Emergency button ${emergency.label.ifBlank { "SOS" }} dials ${emergency.phoneNumber}."
+    }
+    return "Saral Home. $time. $batteryText $dialsText$emergencyText"
 }
 
 @Composable
@@ -427,10 +483,14 @@ private fun ClockAndBatteryHeader(
 @Composable
 private fun FastDialsPanel(
     contacts: List<FastDialContact>,
+    maxContacts: Int,
     onCallNumber: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val visibleContacts = remember(contacts, maxContacts) {
+        contacts.take(maxContacts.coerceAtLeast(1))
+    }
     Surface(
         color = Color(0xFF162133),
         shape = RoundedCornerShape(24.dp),
@@ -455,7 +515,7 @@ private fun FastDialsPanel(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (contacts.isEmpty()) {
+            if (visibleContacts.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -501,7 +561,7 @@ private fun FastDialsPanel(
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    contacts.take(5).forEachIndexed { index, contact ->
+                    visibleContacts.forEachIndexed { index, contact ->
                         BigFastDialRow(
                             position = index + 1,
                             contact = contact,

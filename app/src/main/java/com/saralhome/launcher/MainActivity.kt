@@ -177,6 +177,8 @@ class MainActivity : ComponentActivity() {
                     SettingsScreen(
                         bottomSlots = config.bottomSlots,
                         fastDials = config.fastDials,
+                        emergency = config.emergency,
+                        maxFastDials = config.maxFastDials,
                         hasCallPermission = hasCallPermission,
                         hasPhoneStatePermission = hasPhoneStatePermission,
                         hasOverlayPermission = hasOverlayPermission,
@@ -196,6 +198,19 @@ class MainActivity : ComponentActivity() {
                             prefs.saveFastDials(newList)
                             config = config.copy(fastDials = newList)
                             VoiceGuide.speak(context, "Saved.")
+                        },
+                        onUpdateEmergency = { updated ->
+                            prefs.saveEmergency(updated)
+                            config = config.copy(emergency = updated)
+                            VoiceGuide.speak(
+                                context,
+                                "Emergency button saved. ${updated.label}, number ${updated.phoneNumber}."
+                            )
+                        },
+                        onChangeMaxFastDials = { count ->
+                            prefs.setMaxFastDials(count)
+                            config = config.copy(maxFastDials = prefs.maxFastDials())
+                            VoiceGuide.speak(context, "Maximum fast dials, ${prefs.maxFastDials()}.")
                         },
                         onToggleAutoReturnAfterCall = { enabled ->
                             prefs.setAutoReturnAfterCallEnabled(enabled)
@@ -218,6 +233,8 @@ class MainActivity : ComponentActivity() {
                     HomeScreen(
                         bottomSlots = config.bottomSlots,
                         fastDials = config.fastDials,
+                        emergency = config.emergency,
+                        maxFastDials = config.maxFastDials,
                         voiceGuideEnabled = config.voiceGuideEnabled,
                         isDefaultLauncher = isDefaultLauncher,
                         onSettingsClick = { showPinDialog = true },
